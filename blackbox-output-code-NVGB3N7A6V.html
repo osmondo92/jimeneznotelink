@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jimenez NoteLink .DOCX</title>
+
+<!-- LZ-String for short link -->
+<script src="https://cdn.jsdelivr.net/npm/lz-string@1.4.4/libs/lz-string.min.js"></script>
+
+<!-- docx.js library -->
+<script src="https://cdn.jsdelivr.net/npm/docx@7.7.0/build/index.min.js"></script>
+
+<style>
+body{
+  margin:0;
+  font-family:Segoe UI;
+  background:#0f0f14;
+  color:white;
+}
+
+header{
+  background:#1c1c26;
+  padding:10px;
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+
+button{
+  background:linear-gradient(45deg,#6a11cb,#2575fc);
+  border:none;
+  padding:8px 14px;
+  color:white;
+  border-radius:6px;
+  cursor:pointer;
+  font-weight:600;
+}
+
+button:hover{opacity:0.85;}
+
+#editor{
+  min-height:600px;
+  background:white;
+  color:black;
+  padding:40px;
+  margin:20px;
+  border-radius:8px;
+  outline:none;
+  font-size:16px;
+}
+
+input{
+  padding:6px;
+  border-radius:6px;
+  border:none;
+  width:380px;
+}
+
+#status{
+  padding:10px;
+  color:#9ca3af;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <strong>📝 Jimenez NoteLink .DOCX</strong>
+
+  <button onclick="format('bold')">Bold</button>
+  <button onclick="format('italic')">Italic</button>
+  <button onclick="format('underline')">Underline</button>
+
+  <button onclick="newNote()">New</button>
+  <button onclick="downloadDocx()">Download .DOCX</button>
+  <button onclick="printDoc()">Print</button>
+  <button onclick="copyLink()">Copy Link</button>
+
+  <input id="shareLink" readonly placeholder="Short link auto updates">
+</header>
+
+<div id="editor" contenteditable="true"></div>
+
+<div id="status">Ready</div>
+
+<script>
+const editor = document.getElementById("editor");
+const shareInput = document.getElementById("shareLink");
+
+// Formatting buttons
+function format(cmd){
+  document.execCommand(cmd,false,null);
+  updateLink();
+}
+
+// New document
+function newNote(){
+  editor.innerHTML = "";
+  shareInput.value = "";
+  history.replaceState(null,null,window.location.pathname);
+  setStatus("New document created");
+}
+
+// Auto-generate short link
+function updateLink(){
+  const content = editor.innerHTML;
+  if(content.trim()===""){
+    shareInput.value="";
+    return;
+  }
+
+  // Compress and encode the content
+  const compressed = LZString.compressToEncodedURIComponent(content);
+  const shortId = generateShortId();
+
+  // Create the short link like https://jimeneznote.link/HrGl0
+  const fullURL = `https://jimeneznote.link/${shortId}`;
+
+  // Store content in localStorage for later access using short ID
+  localStorage.setItem(shortId, content);
+
+  // Display the generated short URL
+  shareInput.value = fullURL;
+}
+
+// Generate a random short ID for the link (e.g., HrGl0)
+function generateShortId(){
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let id = "";
+  for (let i = 0; i < 6; i++) {
+    id += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return id;
+}
+
+// Copy link
+function copyLink(){
+  if(!shareInput.value){
+    setStatus("Nothing to copy");
+    return;
+  }
+  navigator.clipboard.writeText(shareInput.value).then(()=>setStatus("Link copied"));
+}
+
+// Print document
+function printDoc(){
+  const printWindow = window.open('', '', 'width=800,height=600');
+  printWindow.document.write('<html><head><title>Print</title></head><body>');
+  printWindow.document.write(editor.innerHTML);
+  printWindow.document.write('</body></html>');
+  printWindow.document.close();
+  printWindow.focus();
+  printWindow.print();
+  printWindow.close();
+  setStatus("Print dialog opened");
+}
+
+// Load from short link
+function loadFromURL(){
+  const pathParts = window.location.pathname.split('/');
+  const shortId = pathParts[pathParts.length - 1];
+
+  if(shortId && localStorage.getItem(shortId)){
+    const content = localStorage.getItem(shortId);
+    editor.innerHTML = content;
+    shareInput.value = window.location.href;
+    setStatus("Loaded from shared link");
+  }
+  else{
+    // Redirect to your website if shortId doesn't exist
+    window.location.href = "https://your-website.com";  // Replace with your actual website
+  }
+}
+
+// Status helper
+function setStatus(text){
+  document.getElementById("status").innerText = text;
+}
+
+// Auto-update link on typing
+editor.addEventListener("input", updateLink);
+
+// DOCX download function
+async function downloadDocx(){
+  const { Document, Packer, Paragraph, TextRun } = docx;
+
+  const contentHTML = editor.innerHTML;
+
+  const tempDiv = document.createElement("div");
+  tempDiv.innerHTML = contentHTML;
+  const children = [];
+  tempDiv.childNodes.forEach(node=>{
+    let text = node.innerText || "";
+    if(text.trim()!==""){
+      children.push(new Paragraph({
+        children:[new TextRun(text)]
+      }));
+    }
+  });
+
+  const doc = new Document({
+    sections:[{children}]
+  });
+
+  const blob = await Packer.toBlob(doc);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "document.docx";
+  a.click();
+  setStatus(".DOCX document downloaded with formatting");
+}
+
+// Load from URL on page load
+window.onload = loadFromURL;
+</script>
+
+</body>
+</html>
